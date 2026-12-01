@@ -10,6 +10,12 @@ import type { Finish, ParsedCard, ScryfallCard } from "@/lib/scryfall/types";
 
 interface ChoosePrintingsDialogProps {
   decklist: string;
+  /**
+   * One printing changed: the rewritten decklist plus what changed, so the
+   * page can update results already on screen. `finish: null` = default printing.
+   */
+  onOriginalChange: (decklist: string, line: number, printing: ScryfallCard, finish: Finish | null) => void;
+  /** Decklist rewritten without a known printing (lookup failed). */
   onDecklistChange: (decklist: string) => void;
   onClose: () => void;
 }
@@ -20,7 +26,7 @@ type Lookup =
   | { status: "loaded"; byLine: Map<number, ScryfallCard>; notFound: string[] };
 
 /** Before blinging: tell us which printings you own, so the baseline price is yours. */
-export default function ChoosePrintingsDialog({ decklist, onDecklistChange, onClose }: ChoosePrintingsDialogProps) {
+export default function ChoosePrintingsDialog({ decklist, onOriginalChange, onDecklistChange, onClose }: ChoosePrintingsDialogProps) {
   const [lookup, setLookup] = useState<Lookup>({ status: "loading" });
   const [editing, setEditing] = useState<ParsedCard | null>(null);
   const cards = parseDeckList(decklist);
@@ -39,7 +45,7 @@ export default function ChoosePrintingsDialog({ decklist, onDecklistChange, onCl
   }, []);
 
   const choose = (card: ParsedCard, printing: ScryfallCard, finish: Finish) => {
-    onDecklistChange(setLinePrinting(decklist, card, printing, finish));
+    onOriginalChange(setLinePrinting(decklist, card, printing, finish), card.line, printing, finish);
     if (lookup.status === "loaded") {
       setLookup({ ...lookup, byLine: new Map(lookup.byLine).set(card.line, printing) });
     }
@@ -49,11 +55,20 @@ export default function ChoosePrintingsDialog({ decklist, onDecklistChange, onCl
   const resetToDefault = (card: ParsedCard) => {
     const lines = decklist.split(/\r?\n/);
     lines[card.line] = `${card.quantity} ${card.name}`;
-    onDecklistChange(lines.join("\n"));
+    const next = lines.join("\n");
     setLookup({ status: "loading" });
-    resolveOriginals(parseDeckList(lines.join("\n"))).then(
-      ({ byLine, notFound }) => setLookup({ status: "loaded", byLine, notFound }),
-      () => setLookup({ status: "failed", message: "Lookup failed." })
+    // Look up the default printing first so the decklist and any results change together
+    resolveOriginals(parseDeckList(next)).then(
+      ({ byLine, notFound }) => {
+        const fallback = byLine.get(card.line);
+        if (fallback) onOriginalChange(next, card.line, fallback, null);
+        else onDecklistChange(next);
+        setLookup({ status: "loaded", byLine, notFound });
+      },
+      () => {
+        onDecklistChange(next);
+        setLookup({ status: "failed", message: "Lookup failed." });
+      }
     );
   };
 

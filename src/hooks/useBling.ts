@@ -4,7 +4,7 @@ import { useState, useCallback, useRef } from "react";
 import { BlingFilter, LandFilter } from "@/lib/constants";
 import { parseDeckList } from "@/lib/scryfall/parseDeckList";
 import { getBlingCandidates, resolveOriginals } from "@/lib/scryfall/client";
-import { blingDeck, selectBlingPrinting } from "@/lib/scryfall/blingAlgorithm";
+import { blingDeck, originalPrice, selectBlingPrinting } from "@/lib/scryfall/blingAlgorithm";
 import { getCardImage, getBestPrice, getPrice } from "@/lib/scryfall/priceUtils";
 import type { BlingResult, Finish, ScryfallCard } from "@/lib/scryfall/types";
 
@@ -114,28 +114,41 @@ export function useBling() {
     []
   );
 
-  /** The user says they own a different printing of the card on this decklist line. */
-  const setOriginal = useCallback((line: number, card: ScryfallCard, finish: Finish) => {
-    setState((s) =>
-      s.results
-        ? {
-            ...s,
-            results: s.results.map((r) =>
-              r.card.line === line
-                ? {
-                    ...r,
-                    original: card,
-                    originalFinish: finish,
-                    originalPinned: true,
-                    originalPrice: getPrice(card, finish),
-                    card: { ...r.card, set: card.set, collectorNumber: card.collector_number, finish },
-                  }
-                : r
-            ),
-          }
-        : s
-    );
-  }, []);
+  /**
+   * The user names the printing they own for a decklist line (`finish`), or
+   * goes back to the default printing (`finish: null`), which is priced the
+   * same way a fresh run would price it under `filters`.
+   */
+  const setOriginal = useCallback(
+    (line: number, card: ScryfallCard, finish: Finish | null, filters: ReadonlySet<BlingFilter>) => {
+      const fallback = finish === null ? originalPrice(card, filters) : null;
+      const originalFinish = finish ?? fallback?.finish ?? "usd";
+      const price = finish === null ? fallback?.price ?? null : getPrice(card, finish);
+      setState((s) =>
+        s.results
+          ? {
+              ...s,
+              results: s.results.map((r) =>
+                r.card.line === line
+                  ? {
+                      ...r,
+                      original: card,
+                      originalFinish,
+                      originalPinned: finish !== null,
+                      originalPrice: price,
+                      card:
+                        finish === null
+                          ? { ...r.card, set: undefined, collectorNumber: undefined, finish: undefined }
+                          : { ...r.card, set: card.set, collectorNumber: card.collector_number, finish },
+                    }
+                  : r
+              ),
+            }
+          : s
+      );
+    },
+    []
+  );
 
   /** The user overrides the algorithm's pick for one row. */
   const setBlinged = useCallback((id: string, card: ScryfallCard, finish: Finish) => {

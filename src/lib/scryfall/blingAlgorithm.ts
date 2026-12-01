@@ -95,7 +95,7 @@ export function selectBlingPrinting(
 }
 
 /** Price of the default printing, measured the same way as the blinged one. */
-function originalPrice(
+export function originalPrice(
   original: ScryfallCard,
   filters: ReadonlySet<BlingFilter>
 ): { price: number; finish: Finish } | null {

@@ -67,7 +67,7 @@ function BlingApp() {
    */
   const handleOriginalChange = (result: BlingResult, printing: ScryfallCard, finish: Finish) => {
     if (!lastRun || !state.results) return;
-    setOriginal(result.card.line, printing, finish);
+    setOriginal(result.card.line, printing, finish, lastRun.filters);
     // Split land rows carry quantity 1 each; the source line needs the total.
     const quantity = state.results
       .filter((r) => r.card.line === result.card.line)
@@ -75,6 +75,24 @@ function BlingApp() {
     const rewritten = setLinePrinting(lastRun.decklist, { ...result.card, quantity }, printing, finish);
     if (decklist === lastRun.decklist) setDecklist(rewritten);
     setLastRun({ ...lastRun, decklist: rewritten });
+  };
+
+  /**
+   * A printing chosen in the "Choose your printings" dialog. If the results on
+   * screen came from this exact decklist, update them too (same line numbers),
+   * so the before price and bling factor follow along without re-blinging.
+   */
+  const handleDialogOriginalChange = (
+    nextDecklist: string,
+    line: number,
+    printing: ScryfallCard,
+    finish: Finish | null
+  ) => {
+    if (lastRun && state.results && decklist === lastRun.decklist) {
+      setOriginal(line, printing, finish, lastRun.filters);
+      setLastRun({ ...lastRun, decklist: nextDecklist });
+    }
+    setDecklist(nextDecklist);
   };
 
   const handleBlingedChange = (result: BlingResult, printing: ScryfallCard, finish: Finish) =>
@@ -212,6 +230,7 @@ function BlingApp() {
       {choosingPrintings && (
         <ChoosePrintingsDialog
           decklist={decklist}
+          onOriginalChange={handleDialogOriginalChange}
           onDecklistChange={setDecklist}
           onClose={() => setChoosingPrintings(false)}
         />
