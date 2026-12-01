@@ -1,4 +1,4 @@
-import { FilterMode, LandFilter, BASIC_LAND_NAMES } from "../constants";
+import { BlingFilter, LandFilter, BASIC_LAND_NAMES } from "../constants";
 import type { ScryfallCard, BlingResult, ParsedCard } from "./types";
 import { getBestPrice, getNonFoilPrice, type Finish } from "./priceUtils";
 
@@ -30,59 +30,80 @@ interface ScoredPrinting {
   finish: Finish;
 }
 
-export function selectBlingPrinting(
+/**
+ * Price every printing under the active exclusions. With NO_FOIL only the
+ * non-foil price counts; otherwise the best finish wins.
+ */
+function scorePrintings(
   printings: ScryfallCard[],
-  filter: FilterMode
-): { card: ScryfallCard; price: number; finish: Finish } | null {
-  let scored: ScoredPrinting[] = [];
+  filters: ReadonlySet<BlingFilter>
+): ScoredPrinting[] {
+  const scored: ScoredPrinting[] = [];
+  const noFoil = filters.has(BlingFilter.NO_FOIL);
 
-  if (filter === FilterMode.NO_FOIL) {
-    for (const p of printings) {
+  for (const p of printings) {
+    if (filters.has(BlingFilter.NO_SERIALIZED) && isSerialized(p)) continue;
+
+    if (noFoil) {
       if (!hasNonFoilFinish(p)) continue;
       const price = getNonFoilPrice(p);
       if (price != null && price > 0) {
         scored.push({ card: p, price, finish: "usd" });
       }
-    }
-  } else {
-    for (const p of printings) {
+    } else {
       const best = getBestPrice(p);
-      if (best) {
-        scored.push({ card: p, price: best.price, finish: best.finish });
-      }
+      if (best) scored.push({ card: p, price: best.price, finish: best.finish });
     }
   }
+  return scored;
+}
 
-  if (filter === FilterMode.NO_SERIALIZED) {
-    scored = scored.filter((s) => !isSerialized(s.card));
+/** Narrow to old-border printings when the preference is on and any exist. */
+function applyOldBorderPreference(
+  scored: ScoredPrinting[],
+  filters: ReadonlySet<BlingFilter>
+): ScoredPrinting[] {
+  if (!filters.has(BlingFilter.PREFER_OLD_BORDER)) return scored;
+  const oldBorder = scored.filter((s) => isOldBorder(s.card));
+  return oldBorder.length > 0 ? oldBorder : scored;
+}
+
+/** Sort most-expensive first; with PREFER_OLDEST, earliest within 10% of the top. */
+function rank(
+  scored: ScoredPrinting[],
+  filters: ReadonlySet<BlingFilter>
+): ScoredPrinting[] {
+  const byPrice = [...scored].sort((a, b) => b.price - a.price);
+  if (!filters.has(BlingFilter.PREFER_OLDEST) || byPrice.length === 0) {
+    return byPrice;
   }
+  const threshold = byPrice[0].price * 0.9;
+  const released = (s: ScoredPrinting) => new Date(s.card.released_at).getTime();
+  const topTier = byPrice
+    .filter((s) => s.price >= threshold)
+    .sort((a, b) => released(a) - released(b));
+  const rest = byPrice.filter((s) => s.price < threshold);
+  return [...topTier, ...rest];
+}
 
-  if (scored.length === 0) return null;
+export function selectBlingPrinting(
+  printings: ScryfallCard[],
+  filters: ReadonlySet<BlingFilter>
+): ScoredPrinting | null {
+  const scored = applyOldBorderPreference(scorePrintings(printings, filters), filters);
+  return rank(scored, filters)[0] ?? null;
+}
 
-  if (filter === FilterMode.PREFER_OLD_BORDER) {
-    const oldBorder = scored.filter((s) => isOldBorder(s.card));
-    if (oldBorder.length > 0) {
-      oldBorder.sort((a, b) => b.price - a.price);
-      return oldBorder[0];
-    }
+/** Price of the default printing, measured the same way as the blinged one. */
+function originalPrice(
+  original: ScryfallCard,
+  filters: ReadonlySet<BlingFilter>
+): { price: number; finish: Finish } | null {
+  if (filters.has(BlingFilter.NO_FOIL)) {
+    const price = getNonFoilPrice(original);
+    return price ? { price, finish: "usd" } : null;
   }
-
-  if (filter === FilterMode.PREFER_OLDEST) {
-    scored.sort((a, b) => b.price - a.price);
-    const topPrice = scored[0].price;
-    const threshold = topPrice * 0.9;
-
-    const topTier = scored.filter((s) => s.price >= threshold);
-    topTier.sort(
-      (a, b) =>
-        new Date(a.card.released_at).getTime() -
-        new Date(b.card.released_at).getTime()
-    );
-    return topTier[0];
-  }
-
-  scored.sort((a, b) => b.price - a.price);
-  return scored[0];
+  return getBestPrice(original);
 }
 
 /**
@@ -92,32 +113,10 @@ export function selectBlingPrinting(
 function selectLandBlingPrintings(
   printings: ScryfallCard[],
   quantity: number,
-  filter: FilterMode,
-  landFilters: Set<LandFilter>
-): Array<{ card: ScryfallCard; price: number; finish: Finish }> {
-  let scored: ScoredPrinting[] = [];
-
-  if (filter === FilterMode.NO_FOIL) {
-    for (const p of printings) {
-      if (!hasNonFoilFinish(p)) continue;
-      const price = getNonFoilPrice(p);
-      if (price != null && price > 0) {
-        scored.push({ card: p, price, finish: "usd" });
-      }
-    }
-  } else {
-    for (const p of printings) {
-      const best = getBestPrice(p);
-      if (best) {
-        scored.push({ card: p, price: best.price, finish: best.finish });
-      }
-    }
-  }
-
-  // Apply main filter exclusions
-  if (filter === FilterMode.NO_SERIALIZED) {
-    scored = scored.filter((s) => !isSerialized(s.card));
-  }
+  filters: ReadonlySet<BlingFilter>,
+  landFilters: ReadonlySet<LandFilter>
+): ScoredPrinting[] {
+  let scored = scorePrintings(printings, filters);
 
   // Apply land-specific filters
   if (landFilters.has(LandFilter.NO_GURU)) {
@@ -133,8 +132,7 @@ function selectLandBlingPrintings(
     }
   }
 
-  // Sort by price descending
-  scored.sort((a, b) => b.price - a.price);
+  scored = rank(applyOldBorderPreference(scored, filters), filters);
 
   if (landFilters.has(LandFilter.ALL_DIFFERENT)) {
     // Pick unique printings for each copy, most expensive first
@@ -165,8 +163,8 @@ export function blingDeck(
   cards: ParsedCard[],
   originals: Map<string, ScryfallCard>,
   allPrintings: Map<string, ScryfallCard[]>,
-  filter: FilterMode,
-  landFilters: Set<LandFilter> = new Set()
+  filters: ReadonlySet<BlingFilter>,
+  landFilters: ReadonlySet<LandFilter> = new Set()
 ): BlingResult[] {
   const results: BlingResult[] = [];
 
@@ -196,16 +194,11 @@ export function blingDeck(
       const landResults = selectLandBlingPrintings(
         printings,
         card.quantity,
-        filter,
+        filters,
         landFilters
       );
 
-      const origBest =
-        filter === FilterMode.NO_FOIL
-          ? getNonFoilPrice(original)
-            ? { price: getNonFoilPrice(original)!, finish: "usd" as Finish }
-            : null
-          : getBestPrice(original);
+      const origBest = originalPrice(original, filters);
 
       if (landResults.length > 0) {
         // Create one result per copy with quantity 1
@@ -234,27 +227,22 @@ export function blingDeck(
     }
 
     // Standard path (non-land or no land filters)
-    let blingedResult: { card: ScryfallCard; price: number; finish: Finish } | null;
+    let blingedResult: ScoredPrinting | null;
 
     if (hasLandFilters) {
       // Land with filters but not ALL_DIFFERENT
       const landResults = selectLandBlingPrintings(
         printings,
         card.quantity,
-        filter,
+        filters,
         landFilters
       );
       blingedResult = landResults.length > 0 ? landResults[0] : null;
     } else {
-      blingedResult = selectBlingPrinting(printings, filter);
+      blingedResult = selectBlingPrinting(printings, filters);
     }
 
-    const origBest =
-      filter === FilterMode.NO_FOIL
-        ? getNonFoilPrice(original)
-          ? { price: getNonFoilPrice(original)!, finish: "usd" as Finish }
-          : null
-        : getBestPrice(original);
+    const origBest = originalPrice(original, filters);
 
     if (blingedResult) {
       results.push({

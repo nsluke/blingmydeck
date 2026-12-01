@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useRef } from "react";
-import { FilterMode, LandFilter } from "@/lib/constants";
+import { BlingFilter, LandFilter } from "@/lib/constants";
 import { parseDeckList } from "@/lib/scryfall/parseDeckList";
 import { fetchCollection, fetchAllPrintings, fetchLandPrintings } from "@/lib/scryfall/client";
 import { blingDeck, selectBlingPrinting } from "@/lib/scryfall/blingAlgorithm";
@@ -44,7 +44,11 @@ export function useBling() {
   const abortRef = useRef(false);
 
   const runBling = useCallback(
-    async (decklistText: string, filter: FilterMode, landFilters: Set<LandFilter> = new Set()) => {
+    async (
+      decklistText: string,
+      filters: ReadonlySet<BlingFilter>,
+      landFilters: ReadonlySet<LandFilter> = new Set()
+    ) => {
       abortRef.current = false;
       setState({
         status: "loading",
@@ -137,7 +141,7 @@ export function useBling() {
           allPrintings.set(cacheKey, printings);
 
           // Show the blinged result — pause briefly so user can see it
-          const blinged = selectBlingPrinting(printings, filter);
+          const blinged = selectBlingPrinting(printings, filters);
           const blingedImage = blinged ? getCardImage(blinged.card) ?? undefined : undefined;
           const blingedPrice = blinged?.price ?? null;
 
@@ -163,7 +167,7 @@ export function useBling() {
         if (abortRef.current) return;
 
         // Step 5: Run bling algorithm
-        const results = blingDeck(cards, originals, allPrintings, filter, landFilters);
+        const results = blingDeck(cards, originals, allPrintings, filters, landFilters);
 
         setState({
           status: "done",

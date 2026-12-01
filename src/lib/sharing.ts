@@ -1,7 +1,24 @@
 import pako from "pako";
-import { FilterMode } from "./constants";
+import { BlingFilter, LandFilter } from "./constants";
 
-export function encodeDeckList(decklist: string, filter: FilterMode): string {
+export interface SharedDeck {
+  decklist: string;
+  filters: Set<BlingFilter>;
+  landFilters: Set<LandFilter>;
+}
+
+function parseList<T extends string>(raw: string | null, allowed: readonly T[]): Set<T> {
+  if (!raw) return new Set();
+  return new Set(
+    raw.split(",").filter((v): v is T => (allowed as readonly string[]).includes(v))
+  );
+}
+
+export function encodeDeckList(
+  decklist: string,
+  filters: ReadonlySet<BlingFilter>,
+  landFilters: ReadonlySet<LandFilter>
+): string {
   const compressed = pako.deflate(new TextEncoder().encode(decklist));
   const base64 = btoa(String.fromCharCode(...compressed))
     .replace(/\+/g, "-")
@@ -10,15 +27,13 @@ export function encodeDeckList(decklist: string, filter: FilterMode): string {
 
   const params = new URLSearchParams();
   params.set("d", base64);
-  if (filter !== FilterMode.NONE) {
-    params.set("f", filter);
-  }
+  // `f` is comma-separated; old links carry a single value, which still parses.
+  if (filters.size > 0) params.set("f", [...filters].join(","));
+  if (landFilters.size > 0) params.set("l", [...landFilters].join(","));
   return `?${params.toString()}`;
 }
 
-export function decodeDeckList(
-  searchParams: URLSearchParams
-): { decklist: string; filter: FilterMode } | null {
+export function decodeDeckList(searchParams: URLSearchParams): SharedDeck | null {
   const encoded = searchParams.get("d");
   if (!encoded) return null;
 
@@ -27,15 +42,13 @@ export function decodeDeckList(
     const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
     const binary = atob(padded);
     const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-    const decompressed = pako.inflate(bytes);
-    const decklist = new TextDecoder().decode(decompressed);
+    const decklist = new TextDecoder().decode(pako.inflate(bytes));
 
-    const filterParam = searchParams.get("f") ?? FilterMode.NONE;
-    const filter = Object.values(FilterMode).includes(filterParam as FilterMode)
-      ? (filterParam as FilterMode)
-      : FilterMode.NONE;
-
-    return { decklist, filter };
+    return {
+      decklist,
+      filters: parseList(searchParams.get("f"), Object.values(BlingFilter)),
+      landFilters: parseList(searchParams.get("l"), Object.values(LandFilter)),
+    };
   } catch {
     return null;
   }

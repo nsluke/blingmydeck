@@ -21,15 +21,19 @@ const faqs = [
   },
   {
     q: 'What are "serialized" cards?',
-    a: "Serialized cards have a unique number stamped on them (e.g., 042/500). They are extremely rare and expensive. The \"No Serialized Cards\" filter excludes these from results.",
+    a: "Serialized cards have a unique number stamped on them (e.g., 042/500). They are extremely rare and expensive. The \"No Serialized\" filter excludes these from results.",
   },
   {
     q: "Why would I prefer old border cards?",
     a: "Old border (pre-2003 frame) cards have a nostalgic charm and are highly sought after by collectors. Wizards of the Coast has reprinted some cards with the old frame, creating premium versions of modern staples.",
   },
   {
+    q: "Can I combine filters?",
+    a: 'Yes — every printing option can be switched on together. "Prefer Old Border" + "No Foils" (the Tournament-ready preset) finds the most expensive non-foil old-frame printing: maximum bling that still shuffles flat in sleeves. If a card was never printed with an old border, you get its priciest non-foil modern printing instead.',
+  },
+  {
     q: "Can I share my blinged deck with others?",
-    a: 'Yes! After blinging your deck, click "Copy Share Link" to get a URL that anyone can open to see your results.',
+    a: 'Yes! After blinging your deck, click "Copy Share Link" to get a URL that anyone can open to see your results, with the same options you picked.',
   },
   {
     q: "Are the purchase links affiliate links?",

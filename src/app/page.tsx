@@ -2,114 +2,171 @@
 
 import { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { FilterMode, LandFilter } from "@/lib/constants";
+import { BlingFilter, FILTER_LABELS, LandFilter, LAND_FILTER_LABELS } from "@/lib/constants";
 import { decodeDeckList } from "@/lib/sharing";
 import { useBling } from "@/hooks/useBling";
 import DeckInput from "@/components/DeckInput";
-import FilterBar from "@/components/FilterBar";
-import LandFilterBar from "@/components/LandFilterBar";
+import BlingOptions from "@/components/BlingOptions";
 import BlingResults from "@/components/BlingResults";
 import LoadingState from "@/components/LoadingState";
 import ShareButton from "@/components/ShareButton";
 import AdSlot from "@/components/AdSlot";
 
+/** The exact inputs a finished run used, so results and share links don't drift if toggles change afterwards. */
+interface RunInputs {
+  decklist: string;
+  filters: Set<BlingFilter>;
+  landFilters: Set<LandFilter>;
+}
+
 function BlingApp() {
   const searchParams = useSearchParams();
   const [decklist, setDecklist] = useState("");
-  const [filter, setFilter] = useState<FilterMode>(FilterMode.NONE);
+  const [filters, setFilters] = useState<Set<BlingFilter>>(new Set());
   const [landFilters, setLandFilters] = useState<Set<LandFilter>>(new Set());
+  const [lastRun, setLastRun] = useState<RunInputs | null>(null);
   const { state, runBling, reset } = useBling();
+  const isLoading = state.status === "loading";
 
-  // Load from URL params on mount
+  const start = (run: RunInputs) => {
+    setLastRun(run);
+    runBling(run.decklist, run.filters, run.landFilters);
+  };
+
+  // Load a shared deck from URL params on mount
   useEffect(() => {
-    const decoded = decodeDeckList(searchParams);
-    if (decoded) {
-      setDecklist(decoded.decklist);
-      setFilter(decoded.filter);
-      setTimeout(() => {
-        runBling(decoded.decklist, decoded.filter);
-      }, 0);
+    const shared = decodeDeckList(searchParams);
+    if (shared) {
+      setDecklist(shared.decklist);
+      setFilters(shared.filters);
+      setLandFilters(shared.landFilters);
+      setTimeout(() => start(shared), 0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleSubmit = () => {
-    if (!decklist.trim()) return;
-    runBling(decklist, filter, landFilters);
+    if (!decklist.trim() || isLoading) return;
+    start({ decklist, filters: new Set(filters), landFilters: new Set(landFilters) });
   };
 
-  const isLoading = state.status === "loading";
+  const activeLabels = lastRun
+    ? [
+        ...[...lastRun.filters].map((f) => FILTER_LABELS[f]),
+        ...[...lastRun.landFilters].map((f) => LAND_FILTER_LABELS[f]),
+      ]
+    : [];
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8 space-y-8">
-      {/* Hero text */}
-      <div className="text-center space-y-2">
-        <h1 className="text-4xl md:text-5xl font-bold">
-          <span className="text-gold">Bling Out</span>{" "}
-          <span className="text-gray-200">My Deck</span>
+    <div className="mx-auto max-w-6xl space-y-8 px-4 py-10">
+      {/* Hero */}
+      <div className="space-y-3 text-center">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold/70">
+          For Magic: The Gathering
+        </p>
+        <h1 className="text-4xl font-bold tracking-tight md:text-6xl">
+          <span className="bg-gradient-to-b from-gold-light via-gold to-[#9c7a2a] bg-clip-text text-transparent">
+            Bling Out
+          </span>{" "}
+          <span className="text-gray-100">My Deck</span>
         </h1>
-        <p className="text-gray-400 text-lg max-w-xl mx-auto">
-          Paste your MTG decklist and find the most expensive printing of every
-          card. Because your deck deserves to shine.
+        <p className="mx-auto max-w-xl text-base text-gray-400 md:text-lg">
+          Paste a decklist and we&apos;ll find the flashiest printing of every
+          card — or the flashiest one you can actually sleeve up for Friday
+          Night Magic.
         </p>
       </div>
 
-      {/* Top ad */}
       <AdSlot slot="header-leaderboard" format="horizontal" className="flex justify-center" />
 
-      {/* Input section */}
-      <div className="space-y-4">
-        <DeckInput
-          value={decklist}
-          onChange={setDecklist}
-          onSubmit={handleSubmit}
-          disabled={isLoading}
-        />
-        <FilterBar
-          value={filter}
-          onChange={setFilter}
-          disabled={isLoading}
-        />
-        <LandFilterBar
-          value={landFilters}
-          onChange={setLandFilters}
-          disabled={isLoading}
-        />
-      </div>
+      {/* Input panel */}
+      <section
+        aria-label="Deck and options"
+        className="rounded-2xl border border-gold/15 bg-navy-dark/60 p-4 shadow-xl shadow-black/20 backdrop-blur-sm md:p-6"
+      >
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+          <DeckInput
+            value={decklist}
+            onChange={setDecklist}
+            onSubmit={handleSubmit}
+            disabled={isLoading}
+          />
+          <BlingOptions
+            filters={filters}
+            onFiltersChange={setFilters}
+            landFilters={landFilters}
+            onLandFiltersChange={setLandFilters}
+            disabled={isLoading}
+          />
+        </div>
 
-      {/* Loading state */}
+        <div className="mt-6 flex flex-col items-stretch gap-3 border-t border-gray-800 pt-5 sm:flex-row sm:items-center sm:justify-between">
+          <p className="hidden text-xs text-gray-500 sm:block">
+            <kbd className="rounded border border-gray-700 px-1.5 py-0.5 font-mono text-[10px] text-gray-400">⌘/Ctrl</kbd>{" "}
+            +{" "}
+            <kbd className="rounded border border-gray-700 px-1.5 py-0.5 font-mono text-[10px] text-gray-400">Enter</kbd>{" "}
+            to bling
+          </p>
+          <button
+            type="button"
+            onClick={handleSubmit}
+            disabled={isLoading || !decklist.trim()}
+            className="bling-button rounded-lg bg-gold px-10 py-3 text-lg font-bold text-navy-dark shadow-lg shadow-gold/20 transition-all hover:bg-gold-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-light focus-visible:ring-offset-2 focus-visible:ring-offset-navy-dark disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
+          >
+            {isLoading ? "Blinging…" : "✨ Bling It ✨"}
+          </button>
+        </div>
+      </section>
+
       {state.status === "loading" && state.progress && (
         <LoadingState progress={state.progress} />
       )}
 
-      {/* Error state */}
       {state.status === "error" && state.error && (
-        <div className="bg-red-900/20 border border-red-800 rounded-xl p-4 text-red-300 text-sm">
+        <div role="alert" className="rounded-xl border border-red-800 bg-red-900/20 p-4 text-sm text-red-300">
           {state.error}
         </div>
       )}
 
-      {/* Results */}
-      {state.status === "done" && state.results && (
+      {state.status === "done" && state.results && lastRun && (
         <div className="space-y-6">
-          <BlingResults results={state.results} />
-
-          <div className="flex items-center justify-between">
-            <ShareButton decklist={decklist} filter={filter} />
-            <button
-              onClick={reset}
-              className="text-sm text-gray-500 hover:text-gray-300 transition-colors"
-            >
-              Start Over
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-gray-500">Blinged with:</span>
+              {activeLabels.length === 0 ? (
+                <span className="rounded-full border border-gray-700 px-2.5 py-0.5 text-gray-400">
+                  No filters — max bling
+                </span>
+              ) : (
+                activeLabels.map((label) => (
+                  <span key={label} className="rounded-full border border-gold/30 bg-gold/10 px-2.5 py-0.5 text-gold-light">
+                    {label}
+                  </span>
+                ))
+              )}
+            </div>
+            <div className="flex items-center gap-4">
+              <ShareButton
+                decklist={lastRun.decklist}
+                filters={lastRun.filters}
+                landFilters={lastRun.landFilters}
+              />
+              <button
+                type="button"
+                onClick={reset}
+                className="text-sm text-gray-500 transition-colors hover:text-gray-300"
+              >
+                Start over
+              </button>
+            </div>
           </div>
 
-          {/* Mid-results ad */}
+          <BlingResults results={state.results} />
+
           <AdSlot slot="mid-results" format="rectangle" className="flex justify-center" />
         </div>
       )}
 
-      {/* Bottom ad */}
       <AdSlot slot="footer-leaderboard" format="horizontal" className="flex justify-center" />
     </div>
   );
@@ -119,7 +176,7 @@ export default function Home() {
   return (
     <Suspense
       fallback={
-        <div className="max-w-6xl mx-auto px-4 py-8 text-center text-gray-500">
+        <div className="mx-auto max-w-6xl px-4 py-8 text-center text-gray-500">
           Loading...
         </div>
       }

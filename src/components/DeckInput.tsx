@@ -29,19 +29,28 @@ export default function DeckInput({
   disabled,
 }: DeckInputProps) {
   return (
-    <div className="space-y-3">
-      <label
-        htmlFor="decklist"
-        className="block text-sm font-medium text-gray-300"
-      >
-        Paste your decklist
-      </label>
+    <div className="flex h-full flex-col gap-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor="decklist" className="text-sm font-semibold text-gray-200">
+          Your decklist
+        </label>
+        {!value.trim() && !disabled && (
+          <button
+            type="button"
+            onClick={() => onChange(EXAMPLE_DECK)}
+            className="text-xs text-gold/80 underline-offset-2 hover:text-gold hover:underline"
+          >
+            Try an example deck
+          </button>
+        )}
+      </div>
       <textarea
         id="decklist"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder={`Paste your decklist here...\n\nSupported formats:\n4 Lightning Bolt\n4 Lightning Bolt (STA) 62\n4x Lightning Bolt`}
-        className="w-full h-56 bg-navy-dark border border-gray-700 rounded-lg px-4 py-3 text-sm text-gray-100 font-mono placeholder-gray-600 focus:outline-none focus:border-gold/50 focus:ring-1 focus:ring-gold/30 resize-y"
+        placeholder={`4 Lightning Bolt\n4 Lightning Bolt (STA) 62\n4x Lightning Bolt\n\nSideboard\n2 Pyroblast`}
+        aria-describedby="decklist-hint"
+        className="min-h-56 w-full flex-1 resize-y rounded-lg border border-gray-700 bg-navy-dark/80 px-4 py-3 font-mono text-sm text-gray-100 placeholder-gray-600 focus:border-gold/50 focus:outline-none focus:ring-1 focus:ring-gold/30 disabled:opacity-60"
         disabled={disabled}
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
@@ -50,25 +59,9 @@ export default function DeckInput({
           }
         }}
       />
-      <div className="flex items-center gap-3">
-        <button
-          onClick={onSubmit}
-          disabled={disabled || !value.trim()}
-          className="bling-button px-8 py-3 rounded-lg font-bold text-lg text-navy-dark bg-gold hover:bg-gold-light disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-        >
-          {disabled ? "Blinging..." : "✨ Bling It ✨"}
-        </button>
-        {!value.trim() && (
-          <button
-            onClick={() => onChange(EXAMPLE_DECK)}
-            className="text-sm text-gray-500 hover:text-gold transition-colors underline underline-offset-2"
-          >
-            Try an example deck
-          </button>
-        )}
-      </div>
-      <p className="text-xs text-gray-600">
-        Supports MTGO, Arena, and plain text formats. Cmd/Ctrl+Enter to submit.
+      <p id="decklist-hint" className="text-xs text-gray-500">
+        MTGO, Arena, and plain-text lists all work. Sideboard and Commander
+        headers are detected.
       </p>
     </div>
   );
