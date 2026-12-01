@@ -50,3 +50,154 @@ body {
     transform: translateX(100%);
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Bling factor effects. Everything here is decorative; reduced-motion users
+   get none of it (the components don't render, and this guard catches the
+   rest). No full-screen strobing: flashes stay soft and under 3 per second. */
+
+@media (prefers-reduced-motion: reduce) {
+  [class*="fx-"] { animation: none !important; }
+}
+
+/* 50–100%: sparkles */
+.fx-twinkle { transform: scale(0); animation: fx-twinkle 2s ease-in-out infinite; text-shadow: 0 0 6px currentColor; }
+@keyframes fx-twinkle {
+  0%, 100% { transform: scale(0) rotate(0deg); opacity: 0; }
+  50% { transform: scale(1) rotate(90deg); opacity: 1; }
+}
+.fx-text-sparkle { text-shadow: 0 0 10px rgba(224, 192, 104, 0.6); }
+
+/* 100–500%: fireworks */
+.fx-text-fireworks { animation: fx-pop 0.42s ease-out infinite alternate; display: inline-block; }
+@keyframes fx-pop { from { transform: scale(1); } to { transform: scale(1.08); text-shadow: 0 0 14px rgba(255, 220, 120, 0.8); } }
+.fx-rocket {
+  position: absolute; left: 0; top: 0; width: 3px; height: 12px; border-radius: 2px;
+  background: var(--c); box-shadow: 0 0 8px var(--c);
+  animation: fx-rocket 0.45s cubic-bezier(0.2, 0.7, 0.4, 1) forwards;
+}
+@keyframes fx-rocket {
+  from { transform: translate(-50%, 0); opacity: 1; }
+  90% { opacity: 1; }
+  to { transform: translate(calc(var(--tx) - 50%), var(--ty)); opacity: 0; }
+}
+.fx-spark {
+  position: absolute; left: var(--tx); top: var(--ty); width: 5px; height: 5px; border-radius: 50%;
+  background: var(--c); box-shadow: 0 0 6px var(--c), 0 0 12px var(--c); opacity: 0;
+  animation: fx-burst 1.3s ease-out 0.45s forwards;
+}
+@keyframes fx-burst {
+  0% { transform: translate(-50%, -50%) scale(1.2); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translate(calc(var(--dx) - 50%), calc(var(--dy) + 35px - 50%)) scale(0.3); opacity: 0; }
+}
+
+/* 500–2000%: flames */
+/* White-hot text with an orange/red halo stays readable over the flames */
+.fx-text-flames {
+  color: #fff6d6;
+  -webkit-text-stroke: 1px #5a1200; paint-order: stroke fill;
+  text-shadow: 0 0 3px #ff9100, 0 0 8px #ff3d00, 0 1px 0 #7a1a00;
+  animation: fx-flicker 0.18s steps(2) infinite alternate;
+}
+@keyframes fx-flicker {
+  from { text-shadow: 0 0 3px #ff9100, 0 0 8px #ff3d00, 0 1px 0 #7a1a00; }
+  to { text-shadow: 0 0 4px #ffb300, 0 -2px 14px #ff3d00, 0 1px 0 #7a1a00; }
+}
+.fx-flame {
+  position: absolute; bottom: 0; border-radius: 50% 50% 45% 45%;
+  background: radial-gradient(circle at 50% 65%, #ffb02e 0%, #ff6a00 38%, rgba(220, 30, 0, 0) 70%);
+  mix-blend-mode: screen; filter: blur(1.5px); opacity: 0;
+  animation: fx-flame 1.1s ease-in infinite;
+}
+@keyframes fx-flame {
+  0% { transform: translate(-50%, 0) scale(1); opacity: 0.7; }
+  100% { transform: translate(-50%, var(--rise)) scale(0.2); opacity: 0; }
+}
+
+/* 2000–10000%: lasers */
+.fx-text-lasers {
+  color: #fff; animation: fx-charge 0.3s ease-in-out infinite alternate; display: inline-block;
+}
+@keyframes fx-charge {
+  from { text-shadow: 0 0 6px #22d3ee, 0 0 14px #ff2bd6; }
+  to { text-shadow: 0 0 12px #ff2bd6, 0 0 26px #22d3ee; transform: scale(1.06); }
+}
+.fx-laser {
+  position: absolute; left: 0; top: 0; width: 150vmax; transform-origin: 0 50%;
+  background: linear-gradient(90deg, #fff 0%, var(--c) 12%, var(--c) 60%, transparent 100%);
+  box-shadow: 0 0 10px var(--c), 0 0 22px var(--c); border-radius: 999px;
+  animation: fx-laser 0.6s ease-out forwards;
+}
+@keyframes fx-laser {
+  0% { transform: translateY(-50%) rotate(var(--a)) scaleX(0); opacity: 1; }
+  35% { transform: translateY(-50%) rotate(var(--a)) scaleX(1); opacity: 1; }
+  100% { transform: translateY(-50%) rotate(var(--a)) scaleX(1); opacity: 0; }
+}
+.fx-muzzle {
+  position: absolute; left: 0; top: 0; width: 60px; height: 60px; border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, rgba(34, 211, 238, 0.6) 35%, transparent 70%);
+  transform: translate(-50%, -50%); animation: fx-muzzle 0.22s ease-in-out infinite alternate;
+}
+@keyframes fx-muzzle { from { opacity: 0.5; transform: translate(-50%, -50%) scale(0.8); } to { opacity: 1; transform: translate(-50%, -50%) scale(1.2); } }
+
+/* above 10000%: the montage */
+.fx-text-montage {
+  display: inline-block; font-family: Impact, "Arial Black", sans-serif; letter-spacing: 0.02em;
+  background: linear-gradient(90deg, #ff004c, #ffb800, #3cff00, #00e5ff, #a100ff, #ff004c);
+  background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: fx-rainbow-text 1.2s linear infinite, fx-wobble 0.5s ease-in-out infinite alternate;
+}
+@keyframes fx-rainbow-text { to { background-position: 300% 0; } }
+@keyframes fx-wobble { from { transform: rotate(-4deg) scale(1.05); } to { transform: rotate(4deg) scale(1.2); } }
+
+html.fx-montage main, html.fx-montage header {
+  animation: fx-hue 3s linear infinite, fx-shake 0.16s linear infinite;
+}
+@keyframes fx-hue { to { filter: hue-rotate(360deg) saturate(1.6); } }
+@keyframes fx-shake {
+  0% { transform: translate(0, 0); } 25% { transform: translate(2px, -1px); }
+  50% { transform: translate(-2px, 1px); } 75% { transform: translate(1px, 2px); } 100% { transform: translate(0, 0); }
+}
+.fx-rainbow-wash {
+  position: absolute; inset: -50%; opacity: 0.16; mix-blend-mode: screen;
+  background: conic-gradient(from 0deg, #ff004c, #ffb800, #3cff00, #00e5ff, #a100ff, #ff004c);
+  animation: fx-spin 4s linear infinite;
+}
+.fx-vignette { position: absolute; inset: 0; box-shadow: inset 0 0 160px 40px rgba(0, 0, 0, 0.85); }
+@keyframes fx-spin { to { transform: rotate(360deg); } }
+.fx-mlg-text {
+  position: absolute; transform: translate(-50%, -50%) rotate(var(--r));
+  font-family: Impact, "Arial Black", sans-serif; font-weight: 900; color: #fff; white-space: nowrap;
+  -webkit-text-stroke: 2px #000; text-shadow: 4px 4px 0 #000;
+  animation: fx-slam 1.4s cubic-bezier(0.2, 1.4, 0.4, 1) forwards;
+}
+@keyframes fx-slam {
+  0% { transform: translate(-50%, -50%) rotate(var(--r)) scale(3); opacity: 0; }
+  15% { transform: translate(-50%, -50%) rotate(var(--r)) scale(1); opacity: 1; }
+  80% { opacity: 1; }
+  100% { transform: translate(-50%, -50%) rotate(calc(var(--r) * -1)) scale(1.15); opacity: 0; }
+}
+.fx-sticker {
+  position: absolute; transform: translate(-50%, -50%);
+  animation: fx-fly 1.4s ease-in-out forwards; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.6));
+}
+@keyframes fx-fly {
+  0% { transform: translate(-50%, -50%) rotate(0deg) scale(0); opacity: 0; }
+  20% { transform: translate(-50%, -50%) rotate(var(--r)) scale(1.2); opacity: 1; }
+  100% { transform: translate(-50%, -50%) rotate(calc(var(--r) * 8)) scale(0.6); opacity: 0; }
+}
+.fx-hit { position: absolute; transform: translate(-50%, -50%); animation: fx-hit 0.45s ease-out forwards; filter: drop-shadow(0 0 2px #000); }
+@keyframes fx-hit { 0% { transform: translate(-50%, -50%) scale(1.8); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(0.9); opacity: 0; } }
+.fx-flare {
+  position: absolute; width: 260px; height: 260px; transform: translate(-50%, -50%); border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.9) 0%, rgba(255, 240, 180, 0.45) 12%, rgba(120, 200, 255, 0.15) 35%, transparent 65%);
+  mix-blend-mode: screen; animation: fx-flare 1.2s ease-out forwards;
+}
+@keyframes fx-flare { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); } 30% { opacity: 0.8; } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.4); } }
+.fx-triangle { position: absolute; right: 4vw; top: 12vh; width: 120px; animation: fx-spin 2.5s linear infinite; filter: drop-shadow(0 0 12px #facc15); }
+.fx-shades {
+  position: absolute; font-size: 54px; transform: translate(-50%, -150%);
+  animation: fx-shades 1.6s cubic-bezier(0.3, 1.2, 0.5, 1) forwards;
+}
+@keyframes fx-shades { from { transform: translate(-50%, -100vh); } to { transform: translate(-50%, -150%); } }

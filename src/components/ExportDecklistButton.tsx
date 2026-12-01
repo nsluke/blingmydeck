@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { BlingResult } from "@/lib/scryfall/types";
+import { formatDeckLine } from "@/lib/scryfall/parseDeckList";
 
 interface ExportDecklistButtonProps {
   results: BlingResult[];
@@ -34,9 +35,8 @@ function buildDecklistText(results: BlingResult[]): string {
       lines.push(`// ${sectionLabels[section] ?? section}`);
     }
     for (const r of sectionResults) {
-      const set = r.blinged.set.toUpperCase();
-      const num = r.blinged.collector_number;
-      lines.push(`${r.card.quantity} ${r.blinged.name} (${set}) ${num}`);
+      // Moxfield/Arena syntax, with *F*/*E* so the finish survives import
+      lines.push(formatDeckLine(r.card.quantity, r.blinged.name, r.blinged, r.selectedFinish));
     }
   }
 

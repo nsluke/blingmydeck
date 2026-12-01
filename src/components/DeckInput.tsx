@@ -1,9 +1,12 @@
 "use client";
 
+import { parseDeckList } from "@/lib/scryfall/parseDeckList";
+
 interface DeckInputProps {
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
+  onChoosePrintings: () => void;
   disabled: boolean;
 }
 
@@ -26,8 +29,11 @@ export default function DeckInput({
   value,
   onChange,
   onSubmit,
+  onChoosePrintings,
   disabled,
 }: DeckInputProps) {
+  const cards = value.trim() ? parseDeckList(value) : [];
+  const chosen = cards.filter((c) => c.set && c.collectorNumber).length;
   return (
     <div className="flex h-full flex-col gap-3">
       <div className="flex items-baseline justify-between gap-3">
@@ -59,10 +65,25 @@ export default function DeckInput({
           }
         }}
       />
-      <p id="decklist-hint" className="text-xs text-gray-500">
-        MTGO, Arena, and plain-text lists all work. Sideboard and Commander
-        headers are detected.
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <p id="decklist-hint" className="max-w-sm text-xs text-gray-500">
+          MTGO, Arena, and plain-text lists all work. Add{" "}
+          <code className="text-gray-400">(SET) 123</code> to name the printing you own.
+        </p>
+        <button
+          type="button"
+          onClick={onChoosePrintings}
+          disabled={disabled || cards.length === 0}
+          className="flex items-center gap-1.5 rounded-lg border border-gray-700 px-3 py-1.5 text-xs font-medium text-gray-300 transition-colors hover:border-gold/40 hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
+            <rect x="3" y="4" width="9" height="13" rx="1.5" />
+            <path d="M8 3.5h7.5A1.5 1.5 0 0117 5v10" />
+          </svg>
+          Choose your printings
+          {chosen > 0 && <span className="rounded-full bg-gold/20 px-1.5 text-[10px] text-gold-light">{chosen}</span>}
+        </button>
+      </div>
     </div>
   );
 }

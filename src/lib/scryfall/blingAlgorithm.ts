@@ -1,6 +1,6 @@
 import { BlingFilter, LandFilter, BASIC_LAND_NAMES } from "../constants";
 import type { ScryfallCard, BlingResult, ParsedCard } from "./types";
-import { getBestPrice, getNonFoilPrice, type Finish } from "./priceUtils";
+import { getBestPrice, getNonFoilPrice, getPrice, type Finish } from "./priceUtils";
 
 function isSerialized(card: ScryfallCard): boolean {
   if (card.promo_types?.includes("serialized")) return true;
@@ -159,110 +159,103 @@ function selectLandBlingPrintings(
   return Array(quantity).fill(scored[0]);
 }
 
+/**
+ * Baseline for a line. A printing the user named is priced at the finish they
+ * named (non-foil by default); otherwise the default printing is measured the
+ * same way the blinged pick is.
+ */
+function resolveOriginal(
+  card: ParsedCard,
+  original: ScryfallCard,
+  filters: ReadonlySet<BlingFilter>
+): { price: number | null; finish: Finish; pinned: boolean } {
+  if (card.set && card.collectorNumber && original.set === card.set) {
+    const finish = card.finish ?? "usd";
+    const price = getPrice(original, finish);
+    if (price != null || card.finish) return { price, finish, pinned: true };
+    const best = getBestPrice(original);
+    return { price: best?.price ?? null, finish: best?.finish ?? "usd", pinned: true };
+  }
+  const best = originalPrice(original, filters);
+  return { price: best?.price ?? null, finish: best?.finish ?? "usd", pinned: false };
+}
+
 export function blingDeck(
   cards: ParsedCard[],
-  originals: Map<string, ScryfallCard>,
-  allPrintings: Map<string, ScryfallCard[]>,
+  originalsByLine: ReadonlyMap<number, ScryfallCard>,
+  allPrintings: ReadonlyMap<string, ScryfallCard[]>,
   filters: ReadonlySet<BlingFilter>,
   landFilters: ReadonlySet<LandFilter> = new Set()
 ): BlingResult[] {
   const results: BlingResult[] = [];
 
   for (const card of cards) {
-    const original = originals.get(card.name);
+    const original = originalsByLine.get(card.line);
     if (!original) continue;
 
-    const printings = allPrintings.get(original.oracle_id ?? card.name);
-    const isBasicLand = BASIC_LAND_NAMES.has(card.name);
-    const hasLandFilters = isBasicLand && landFilters.size > 0;
+    const orig = resolveOriginal(card, original, filters);
+    const base = {
+      original,
+      originalFinish: orig.finish,
+      originalPinned: orig.pinned,
+      originalPrice: orig.price,
+      blingedPinned: false,
+    };
+    const keepOriginal = (): BlingResult => ({
+      ...base,
+      id: `${card.line}`,
+      card,
+      blinged: original,
+      blingedPrice: orig.price,
+      selectedFinish: orig.finish,
+    });
 
+    const printings = allPrintings.get(original.oracle_id);
     if (!printings || printings.length === 0) {
-      const origBest = getBestPrice(original);
-      results.push({
-        card,
-        original,
-        blinged: original,
-        originalPrice: origBest?.price ?? null,
-        blingedPrice: origBest?.price ?? null,
-        selectedFinish: origBest?.finish ?? "usd",
-      });
+      results.push(keepOriginal());
       continue;
     }
 
+    const isBasicLand = BASIC_LAND_NAMES.has(original.name);
+    const hasLandFilters = isBasicLand && landFilters.size > 0;
+
     if (hasLandFilters && landFilters.has(LandFilter.ALL_DIFFERENT)) {
-      // Special path: expand each land copy into separate results
-      const landResults = selectLandBlingPrintings(
-        printings,
-        card.quantity,
-        filters,
-        landFilters
-      );
-
-      const origBest = originalPrice(original, filters);
-
-      if (landResults.length > 0) {
-        // Create one result per copy with quantity 1
-        for (let i = 0; i < card.quantity; i++) {
-          const blinged = landResults[i] ?? landResults[0];
-          results.push({
-            card: { ...card, quantity: 1 },
-            original,
-            blinged: blinged.card,
-            originalPrice: origBest?.price ?? null,
-            blingedPrice: blinged.price,
-            selectedFinish: blinged.finish,
-          });
-        }
-      } else {
+      // One row per copy, each a different printing
+      const picks = selectLandBlingPrintings(printings, card.quantity, filters, landFilters);
+      if (picks.length === 0) {
+        results.push(keepOriginal());
+        continue;
+      }
+      for (let i = 0; i < card.quantity; i++) {
+        const pick = picks[i] ?? picks[0];
         results.push({
-          card,
-          original,
-          blinged: original,
-          originalPrice: origBest?.price ?? null,
-          blingedPrice: origBest?.price ?? null,
-          selectedFinish: origBest?.finish ?? "usd",
+          ...base,
+          id: `${card.line}-${i}`,
+          card: { ...card, quantity: 1 },
+          blinged: pick.card,
+          blingedPrice: pick.price,
+          selectedFinish: pick.finish,
         });
       }
       continue;
     }
 
-    // Standard path (non-land or no land filters)
-    let blingedResult: ScoredPrinting | null;
+    const pick = hasLandFilters
+      ? selectLandBlingPrintings(printings, card.quantity, filters, landFilters)[0] ?? null
+      : selectBlingPrinting(printings, filters);
 
-    if (hasLandFilters) {
-      // Land with filters but not ALL_DIFFERENT
-      const landResults = selectLandBlingPrintings(
-        printings,
-        card.quantity,
-        filters,
-        landFilters
-      );
-      blingedResult = landResults.length > 0 ? landResults[0] : null;
-    } else {
-      blingedResult = selectBlingPrinting(printings, filters);
-    }
-
-    const origBest = originalPrice(original, filters);
-
-    if (blingedResult) {
-      results.push({
-        card,
-        original,
-        blinged: blingedResult.card,
-        originalPrice: origBest?.price ?? null,
-        blingedPrice: blingedResult.price,
-        selectedFinish: blingedResult.finish,
-      });
-    } else {
-      results.push({
-        card,
-        original,
-        blinged: original,
-        originalPrice: origBest?.price ?? null,
-        blingedPrice: origBest?.price ?? null,
-        selectedFinish: origBest?.finish ?? "usd",
-      });
-    }
+    results.push(
+      pick
+        ? {
+            ...base,
+            id: `${card.line}`,
+            card,
+            blinged: pick.card,
+            blingedPrice: pick.price,
+            selectedFinish: pick.finish,
+          }
+        : keepOriginal()
+    );
   }
 
   return results;

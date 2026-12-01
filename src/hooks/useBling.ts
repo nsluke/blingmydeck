@@ -3,15 +3,14 @@
 import { useState, useCallback, useRef } from "react";
 import { BlingFilter, LandFilter } from "@/lib/constants";
 import { parseDeckList } from "@/lib/scryfall/parseDeckList";
-import { fetchCollection, fetchAllPrintings, fetchLandPrintings } from "@/lib/scryfall/client";
+import { getBlingCandidates, resolveOriginals } from "@/lib/scryfall/client";
 import { blingDeck, selectBlingPrinting } from "@/lib/scryfall/blingAlgorithm";
-import { BASIC_LAND_NAMES } from "@/lib/constants";
-import { getCardImage, getBestPrice } from "@/lib/scryfall/priceUtils";
+import { getCardImage, getBestPrice, getPrice } from "@/lib/scryfall/priceUtils";
+import type { BlingResult, Finish, ScryfallCard } from "@/lib/scryfall/types";
 
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
-import type { ScryfallCard, BlingResult } from "@/lib/scryfall/types";
 
 export interface BlingProgress {
   current: number;
@@ -28,19 +27,15 @@ export interface BlingState {
   status: "idle" | "loading" | "done" | "error";
   progress: BlingProgress | null;
   results: BlingResult[] | null;
+  /** Names Scryfall couldn't match; shown so cards don't vanish silently. */
+  notFound: string[];
   error: string | null;
 }
 
-// Session-level cache for printings so filter changes don't re-fetch
-const printingsCache = new Map<string, ScryfallCard[]>();
+const IDLE: BlingState = { status: "idle", progress: null, results: null, notFound: [], error: null };
 
 export function useBling() {
-  const [state, setState] = useState<BlingState>({
-    status: "idle",
-    progress: null,
-    results: null,
-    error: null,
-  });
+  const [state, setState] = useState<BlingState>(IDLE);
   const abortRef = useRef(false);
 
   const runBling = useCallback(
@@ -51,112 +46,53 @@ export function useBling() {
     ) => {
       abortRef.current = false;
       setState({
+        ...IDLE,
         status: "loading",
-        progress: { current: 0, total: 0, cardName: "", phase: "lookup" },
-        results: null,
-        error: null,
+        progress: { current: 0, total: 0, cardName: "Looking up cards...", phase: "lookup" },
       });
 
       try {
-        // Step 1: Parse decklist
         const cards = parseDeckList(decklistText);
         if (cards.length === 0) {
-          setState({
-            status: "error",
-            progress: null,
-            results: null,
-            error: "No cards found in decklist. Check the format and try again.",
-          });
+          setState({ ...IDLE, status: "error", error: "No cards found in decklist. Check the format and try again." });
           return;
         }
 
-        // Step 2: Deduplicate by name for API calls
-        const uniqueNames = [...new Set(cards.map((c) => c.name))];
-        const identifiers = uniqueNames.map((name) => ({ name }));
+        const { byLine, notFound } = await resolveOriginals(cards);
+        if (abortRef.current) return;
 
-        setState((s) => ({
-          ...s,
-          progress: {
-            current: 0,
-            total: uniqueNames.length,
-            cardName: "Looking up cards...",
-            phase: "lookup",
-          },
-        }));
+        // One printings fetch per distinct card, however many lines name it
+        const distinct = new Map<string, ScryfallCard>();
+        for (const c of byLine.values()) if (!distinct.has(c.oracle_id)) distinct.set(c.oracle_id, c);
 
-        // Step 3: Fetch default printings via collection endpoint
-        const collection = await fetchCollection(identifiers);
-
-        // Build lookup map
-        const originals = new Map<string, ScryfallCard>();
-        for (const card of collection.data) {
-          originals.set(card.name, card);
-        }
-
-        // Report not-found cards
-        if (collection.not_found.length > 0) {
-          const notFoundNames = collection.not_found
-            .map((nf) => nf.name ?? "unknown")
-            .join(", ");
-          console.warn("Cards not found:", notFoundNames);
-        }
-
-        // Step 4: Fetch all printings for each unique card
         const allPrintings = new Map<string, ScryfallCard[]>();
         let completed = 0;
-
-        for (const card of collection.data) {
+        for (const card of distinct.values()) {
           if (abortRef.current) return;
 
-          const cacheKey = card.oracle_id;
-          const isBasicLand = BASIC_LAND_NAMES.has(card.name);
           const originalImage = getCardImage(card) ?? undefined;
           const originalPrice = getBestPrice(card)?.price ?? null;
+          const progress = {
+            total: distinct.size,
+            cardName: card.name,
+            originalImageUri: originalImage,
+            originalPrice,
+            phase: "blinging" as const,
+          };
+          setState((s) => ({ ...s, progress: { ...progress, current: completed } }));
 
-          // Show the original card while we fetch printings
-          setState((s) => ({
-            ...s,
-            progress: {
-              current: completed,
-              total: collection.data.length,
-              cardName: card.name,
-              originalImageUri: originalImage,
-              blingedImageUri: undefined,
-              originalPrice,
-              blingedPrice: undefined,
-              phase: "blinging",
-            },
-          }));
+          const printings = await getBlingCandidates(card);
+          allPrintings.set(card.oracle_id, printings);
 
-          let printings: ScryfallCard[];
-          if (printingsCache.has(cacheKey)) {
-            printings = printingsCache.get(cacheKey)!;
-          } else {
-            // Basic lands have 800+ printings — use optimized search sorted by price
-            printings = isBasicLand
-              ? await fetchLandPrintings(card.name)
-              : await fetchAllPrintings(card.prints_search_uri);
-            printingsCache.set(cacheKey, printings);
-          }
-          allPrintings.set(cacheKey, printings);
-
-          // Show the blinged result — pause briefly so user can see it
           const blinged = selectBlingPrinting(printings, filters);
-          const blingedImage = blinged ? getCardImage(blinged.card) ?? undefined : undefined;
-          const blingedPrice = blinged?.price ?? null;
-
           completed++;
           setState((s) => ({
             ...s,
             progress: {
+              ...progress,
               current: completed,
-              total: collection.data.length,
-              cardName: card.name,
-              originalImageUri: originalImage,
-              blingedImageUri: blingedImage,
-              originalPrice,
-              blingedPrice,
-              phase: "blinging",
+              blingedImageUri: blinged ? getCardImage(blinged.card) ?? undefined : undefined,
+              blingedPrice: blinged?.price ?? null,
             },
           }));
 
@@ -165,40 +101,62 @@ export function useBling() {
         }
 
         if (abortRef.current) return;
-
-        // Step 5: Run bling algorithm
-        const results = blingDeck(cards, originals, allPrintings, filters, landFilters);
-
-        setState({
-          status: "done",
-          progress: null,
-          results,
-          error: null,
-        });
+        const results = blingDeck(cards, byLine, allPrintings, filters, landFilters);
+        setState({ status: "done", progress: null, results, notFound, error: null });
       } catch (err) {
         setState({
+          ...IDLE,
           status: "error",
-          progress: null,
-          results: null,
-          error:
-            err instanceof Error
-              ? err.message
-              : "Something went wrong. Please try again.",
+          error: err instanceof Error ? err.message : "Something went wrong. Please try again.",
         });
       }
     },
     []
   );
 
-  const reset = useCallback(() => {
-    abortRef.current = true;
-    setState({
-      status: "idle",
-      progress: null,
-      results: null,
-      error: null,
-    });
+  /** The user says they own a different printing of the card on this decklist line. */
+  const setOriginal = useCallback((line: number, card: ScryfallCard, finish: Finish) => {
+    setState((s) =>
+      s.results
+        ? {
+            ...s,
+            results: s.results.map((r) =>
+              r.card.line === line
+                ? {
+                    ...r,
+                    original: card,
+                    originalFinish: finish,
+                    originalPinned: true,
+                    originalPrice: getPrice(card, finish),
+                    card: { ...r.card, set: card.set, collectorNumber: card.collector_number, finish },
+                  }
+                : r
+            ),
+          }
+        : s
+    );
   }, []);
 
-  return { state, runBling, reset };
+  /** The user overrides the algorithm's pick for one row. */
+  const setBlinged = useCallback((id: string, card: ScryfallCard, finish: Finish) => {
+    setState((s) =>
+      s.results
+        ? {
+            ...s,
+            results: s.results.map((r) =>
+              r.id === id
+                ? { ...r, blinged: card, selectedFinish: finish, blingedPinned: true, blingedPrice: getPrice(card, finish) }
+                : r
+            ),
+          }
+        : s
+    );
+  }, []);
+
+  const reset = useCallback(() => {
+    abortRef.current = true;
+    setState(IDLE);
+  }, []);
+
+  return { state, runBling, setOriginal, setBlinged, reset };
 }

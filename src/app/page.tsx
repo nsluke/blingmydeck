@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { BlingFilter, FILTER_LABELS, LandFilter, LAND_FILTER_LABELS } from "@/lib/constants";
 import { decodeDeckList } from "@/lib/sharing";
@@ -11,6 +11,9 @@ import BlingResults from "@/components/BlingResults";
 import LoadingState from "@/components/LoadingState";
 import ShareButton from "@/components/ShareButton";
 import AdSlot from "@/components/AdSlot";
+import ChoosePrintingsDialog from "@/components/ChoosePrintingsDialog";
+import { setLinePrinting } from "@/lib/scryfall/parseDeckList";
+import type { BlingResult, Finish, ScryfallCard } from "@/lib/scryfall/types";
 
 /** The exact inputs a finished run used, so results and share links don't drift if toggles change afterwards. */
 interface RunInputs {
@@ -25,7 +28,9 @@ function BlingApp() {
   const [filters, setFilters] = useState<Set<BlingFilter>>(new Set());
   const [landFilters, setLandFilters] = useState<Set<LandFilter>>(new Set());
   const [lastRun, setLastRun] = useState<RunInputs | null>(null);
-  const { state, runBling, reset } = useBling();
+  const { state, runBling, setOriginal, setBlinged, reset } = useBling();
+  const [choosingPrintings, setChoosingPrintings] = useState(false);
+  const resultsRef = useRef<HTMLDivElement>(null);
   const isLoading = state.status === "loading";
 
   const start = (run: RunInputs) => {
@@ -49,6 +54,31 @@ function BlingApp() {
     if (!decklist.trim() || isLoading) return;
     start({ decklist, filters: new Set(filters), landFilters: new Set(landFilters) });
   };
+
+  // Bring the results (and the bling factor) into view when a run finishes
+  useEffect(() => {
+    if (state.status === "done") resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [state.status]);
+
+  /**
+   * "I own a different printing": update the row, and write the printing into
+   * the decklist so share links and re-runs keep it. The textarea is only
+   * touched if it still holds the list that produced these results.
+   */
+  const handleOriginalChange = (result: BlingResult, printing: ScryfallCard, finish: Finish) => {
+    if (!lastRun || !state.results) return;
+    setOriginal(result.card.line, printing, finish);
+    // Split land rows carry quantity 1 each; the source line needs the total.
+    const quantity = state.results
+      .filter((r) => r.card.line === result.card.line)
+      .reduce((n, r) => n + r.card.quantity, 0);
+    const rewritten = setLinePrinting(lastRun.decklist, { ...result.card, quantity }, printing, finish);
+    if (decklist === lastRun.decklist) setDecklist(rewritten);
+    setLastRun({ ...lastRun, decklist: rewritten });
+  };
+
+  const handleBlingedChange = (result: BlingResult, printing: ScryfallCard, finish: Finish) =>
+    setBlinged(result.id, printing, finish);
 
   const activeLabels = lastRun
     ? [
@@ -89,6 +119,7 @@ function BlingApp() {
             value={decklist}
             onChange={setDecklist}
             onSubmit={handleSubmit}
+            onChoosePrintings={() => setChoosingPrintings(true)}
             disabled={isLoading}
           />
           <BlingOptions
@@ -129,7 +160,7 @@ function BlingApp() {
       )}
 
       {state.status === "done" && state.results && lastRun && (
-        <div className="space-y-6">
+        <div ref={resultsRef} className="scroll-mt-20 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="text-gray-500">Blinged with:</span>
@@ -161,10 +192,29 @@ function BlingApp() {
             </div>
           </div>
 
-          <BlingResults results={state.results} />
+          {state.notFound.length > 0 && (
+            <p role="status" className="rounded-lg border border-amber-800/60 bg-amber-900/20 px-3 py-2 text-sm text-amber-200">
+              Couldn&apos;t find {state.notFound.length === 1 ? "this card" : "these cards"}:{" "}
+              {state.notFound.join(", ")}. Check the spelling and bling again.
+            </p>
+          )}
+
+          <BlingResults
+            results={state.results}
+            onChangeOriginal={handleOriginalChange}
+            onChangeBlinged={handleBlingedChange}
+          />
 
           <AdSlot slot="mid-results" format="rectangle" className="flex justify-center" />
         </div>
+      )}
+
+      {choosingPrintings && (
+        <ChoosePrintingsDialog
+          decklist={decklist}
+          onDecklistChange={setDecklist}
+          onClose={() => setChoosingPrintings(false)}
+        />
       )}
 
       <AdSlot slot="footer-leaderboard" format="horizontal" className="flex justify-center" />

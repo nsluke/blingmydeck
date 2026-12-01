@@ -1,6 +1,7 @@
 "use client";
 
 import type { BlingResult } from "@/lib/scryfall/types";
+import { tcgplayerAffiliateUrl } from "@/lib/scryfall/priceUtils";
 
 interface AddToCartButtonProps {
   results: BlingResult[];
@@ -27,8 +28,8 @@ function buildTcgMassEntryList(results: BlingResult[]): string {
 export default function AddToCartButton({ results }: AddToCartButtonProps) {
   const handleAddToCart = () => {
     const cardList = buildTcgMassEntryList(results);
-    const encoded = encodeURIComponent(cardList);
-    const url = `https://www.tcgplayer.com/massentry?productline=magic&c=${encoded}&partner=6033214&utm_campaign=affiliate&utm_source=blingoutmydeck`;
+    const massEntry = `https://www.tcgplayer.com/massentry?productline=Magic&c=${encodeURIComponent(cardList)}`;
+    const url = tcgplayerAffiliateUrl(massEntry);
     window.open(url, "_blank", "noopener,noreferrer");
   };
 

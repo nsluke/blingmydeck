@@ -1,17 +1,26 @@
 "use client";
-
-import type { BlingResult } from "@/lib/scryfall/types";
+import { useState } from "react";
+import type { BlingResult, Finish, ScryfallCard } from "@/lib/scryfall/types";
 import PriceSummary from "./PriceSummary";
+import Modal from "./Modal";
+import PrintingPicker from "./PrintingPicker";
 import CardRow from "./CardRow";
 import AddToCartButton from "./AddToCartButton";
 import ExportDecklistButton from "./ExportDecklistButton";
 import DownloadImagesButton from "./DownloadImagesButton";
 
+export type PickSide = "original" | "blinged";
+
 interface BlingResultsProps {
   results: BlingResult[];
+  onChangeOriginal: (result: BlingResult, printing: ScryfallCard, finish: Finish) => void;
+  onChangeBlinged: (result: BlingResult, printing: ScryfallCard, finish: Finish) => void;
 }
 
-export default function BlingResults({ results }: BlingResultsProps) {
+export default function BlingResults({ results, onChangeOriginal, onChangeBlinged }: BlingResultsProps) {
+  const [picking, setPicking] = useState<{ side: PickSide; id: string } | null>(null);
+  const pickingResult = picking ? results.find((r) => r.id === picking.id) : undefined;
+
   // Group by section
   const sections = new Map<string, BlingResult[]>();
   for (const r of results) {
@@ -63,13 +72,43 @@ export default function BlingResults({ results }: BlingResultsProps) {
               </thead>
               <tbody>
                 {sectionResults.map((result, i) => (
-                  <CardRow key={`${result.card.name}-${result.blinged.id}-${i}`} result={result} index={i} />
+                  <CardRow
+                    key={result.id}
+                    result={result}
+                    index={i}
+                    onPick={(side) => setPicking({ side, id: result.id })}
+                  />
                 ))}
               </tbody>
             </table>
           </div>
         </div>
       ))}
+
+      {picking && pickingResult && (
+        <Modal
+          title={picking.side === "original" ? `Your ${pickingResult.card.name}` : `Bling ${pickingResult.card.name}`}
+          subtitle={
+            picking.side === "original"
+              ? "Which printing do you own? This sets the before price."
+              : "Pick any printing and finish; totals update instantly."
+          }
+          onClose={() => setPicking(null)}
+        >
+          <PrintingPicker
+            card={pickingResult.original}
+            selected={
+              picking.side === "original"
+                ? { id: pickingResult.original.id, finish: pickingResult.originalFinish }
+                : { id: pickingResult.blinged.id, finish: pickingResult.selectedFinish }
+            }
+            onSelect={(printing, finish) => {
+              (picking.side === "original" ? onChangeOriginal : onChangeBlinged)(pickingResult, printing, finish);
+              setPicking(null);
+            }}
+          />
+        </Modal>
+      )}
     </div>
   );
 }

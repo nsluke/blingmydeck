@@ -1,4 +1,5 @@
 import type {
+  ParsedCard,
   ScryfallCard,
   ScryfallCollectionResponse,
   ScryfallList,
@@ -151,4 +152,92 @@ export async function fetchLandPrintings(
   }
 
   return cards;
+}
+
+// ---------------------------------------------------------------------------
+// Session caches, shared by the bling run and the printing picker so opening a
+// picker after blinging (or re-blinging after picking) costs no extra requests.
+
+const BASIC_LANDS = new Set(["Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes"]);
+const allPrintingsCache = new Map<string, Promise<ScryfallCard[]>>();
+const topLandPrintingsCache = new Map<string, Promise<ScryfallCard[]>>();
+
+function cached(
+  cache: Map<string, Promise<ScryfallCard[]>>,
+  key: string,
+  load: () => Promise<ScryfallCard[]>
+): Promise<ScryfallCard[]> {
+  let hit = cache.get(key);
+  if (!hit) {
+    hit = load();
+    cache.set(key, hit);
+    hit.catch(() => cache.delete(key)); // let a failed load retry
+  }
+  return hit;
+}
+
+/** Every printing of a card (all pages). Used by the picker. */
+export function getAllPrintings(card: ScryfallCard): Promise<ScryfallCard[]> {
+  return cached(allPrintingsCache, card.oracle_id, () => fetchAllPrintings(card.prints_search_uri));
+}
+
+/**
+ * Printings the bling algorithm considers. Basic lands have 800+ printings,
+ * so unless the picker already loaded them all, take the 350 priciest.
+ */
+export function getBlingCandidates(card: ScryfallCard): Promise<ScryfallCard[]> {
+  const full = allPrintingsCache.get(card.oracle_id);
+  if (full) return full;
+  if (BASIC_LANDS.has(card.name)) {
+    return cached(topLandPrintingsCache, card.oracle_id, () => fetchLandPrintings(card.name));
+  }
+  return getAllPrintings(card);
+}
+
+function nameMatches(card: ScryfallCard, wanted: string): boolean {
+  const w = wanted.trim().toLowerCase();
+  const n = card.name.toLowerCase();
+  return n === w || n.startsWith(`${w} // `) || (card.card_faces?.some((f) => f.name.toLowerCase() === w) ?? false);
+}
+
+/**
+ * Resolve each decklist line to a Scryfall card: the exact printing when the
+ * line names one ("(SET) 123"), otherwise Scryfall's default printing.
+ * Lines naming a printing that doesn't exist fall back to a name lookup.
+ */
+export async function resolveOriginals(cards: ParsedCard[]): Promise<{
+  byLine: Map<number, ScryfallCard>;
+  notFound: string[];
+}> {
+  const byLine = new Map<number, ScryfallCard>();
+
+  const exact = cards.filter((c) => c.set && c.collectorNumber);
+  if (exact.length > 0) {
+    const keys = [...new Set(exact.map((c) => `${c.set}|${c.collectorNumber}`))];
+    const res = await fetchCollection(
+      keys.map((k) => {
+        const [set, collector_number] = k.split("|");
+        return { set, collector_number };
+      })
+    );
+    for (const c of exact) {
+      const hit = res.data.find(
+        (d) => d.set === c.set && d.collector_number.toLowerCase() === c.collectorNumber!.toLowerCase()
+      );
+      if (hit) byLine.set(c.line, hit);
+    }
+  }
+
+  const byName = cards.filter((c) => !byLine.has(c.line));
+  if (byName.length > 0) {
+    const names = [...new Set(byName.map((c) => c.name.trim().toLowerCase()))];
+    const res = await fetchCollection(names.map((name) => ({ name })));
+    for (const c of byName) {
+      const hit = res.data.find((d) => nameMatches(d, c.name));
+      if (hit) byLine.set(c.line, hit);
+    }
+  }
+
+  const notFound = [...new Set(cards.filter((c) => !byLine.has(c.line)).map((c) => c.name))];
+  return { byLine, notFound };
 }

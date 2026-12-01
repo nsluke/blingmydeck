@@ -1,6 +1,27 @@
-import type { ScryfallCard } from "./types";
+import type { Finish, ScryfallCard } from "./types";
+import { TCGPLAYER_AFFILIATE_ID } from "../constants";
 
-export type Finish = "usd" | "usd_foil" | "usd_etched";
+export type { Finish };
+
+export const FINISH_LABELS: Record<Finish, string> = {
+  usd: "Non-foil",
+  usd_foil: "Foil",
+  usd_etched: "Etched",
+};
+
+/** Finishes this printing physically exists in, as price keys. */
+export function availableFinishes(card: ScryfallCard): Finish[] {
+  const out: Finish[] = [];
+  if (card.finishes.includes("nonfoil")) out.push("usd");
+  if (card.finishes.includes("foil")) out.push("usd_foil");
+  if (card.finishes.includes("etched")) out.push("usd_etched");
+  return out.length > 0 ? out : ["usd"];
+}
+
+/** Highest price across finishes, or null when none is priced. */
+export function maxPrice(card: ScryfallCard): number | null {
+  return getBestPrice(card)?.price ?? null;
+}
 
 export function getPrice(card: ScryfallCard, finish: Finish): number | null {
   const val = card.prices[finish];
@@ -44,17 +65,23 @@ export function getCardImage(card: ScryfallCard): string | null {
   return null;
 }
 
+/**
+ * Wrap a TCGPlayer URL in our Impact affiliate redirect. TCGPlayer's old
+ * `?partner=` parameter is ignored now; only Impact links credit a partner.
+ */
+export function tcgplayerAffiliateUrl(target: string): string {
+  return `https://partner.tcgplayer.com/c/${TCGPLAYER_AFFILIATE_ID}/1830156/21018?u=${encodeURIComponent(target)}`;
+}
+
 export function getTcgPlayerUrl(card: ScryfallCard): string | null {
-  const base = card.purchase_uris?.tcgplayer;
-  if (!base) return null;
-  // Replace Scryfall's affiliate tag with ours
+  const scryfallLink = card.purchase_uris?.tcgplayer;
+  if (!scryfallLink) return null;
+  // Scryfall's link is Scryfall's own Impact redirect; unwrap the product
+  // URL from its `u` parameter so the click is credited to us instead.
   try {
-    const url = new URL(base);
-    url.searchParams.set("partner", "6033214");
-    url.searchParams.set("utm_campaign", "affiliate");
-    url.searchParams.set("utm_source", "blingoutmydeck");
-    return url.toString();
+    const product = new URL(scryfallLink).searchParams.get("u");
+    return tcgplayerAffiliateUrl(product ?? scryfallLink);
   } catch {
-    return base;
+    return tcgplayerAffiliateUrl(scryfallLink);
   }
 }

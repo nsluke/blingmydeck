@@ -4,10 +4,28 @@ import { useState, useCallback } from "react";
 import type { BlingResult, ScryfallCard } from "@/lib/scryfall/types";
 import { formatPrice, getTcgPlayerUrl } from "@/lib/scryfall/priceUtils";
 import CardPreview from "./CardPreview";
+import type { PickSide } from "./BlingResults";
 
 interface CardRowProps {
   result: BlingResult;
   index: number;
+  onPick: (side: PickSide) => void;
+}
+
+function PickButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="ml-1.5 inline-flex h-6 w-6 flex-none items-center justify-center rounded-md text-gray-500 align-middle transition-colors hover:bg-gold/15 hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
+    >
+      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
+        <path d="M13.5 3.5l3 3L7 16H4v-3l9.5-9.5z" strokeLinejoin="round" />
+      </svg>
+    </button>
+  );
 }
 
 function finishLabel(finish: string): string {
@@ -25,7 +43,7 @@ function setLabel(card: ScryfallCard): string {
   return `${card.set_name} (#${card.collector_number})`;
 }
 
-export default function CardRow({ result, index }: CardRowProps) {
+export default function CardRow({ result, index, onPick }: CardRowProps) {
   const [preview, setPreview] = useState<{
     card: ScryfallCard;
     pos: { x: number; y: number };
@@ -42,7 +60,7 @@ export default function CardRow({ result, index }: CardRowProps) {
     setPreview(null);
   }, []);
 
-  const { card, original, blinged, originalPrice, blingedPrice, selectedFinish } = result;
+  const { card, original, blinged, originalPrice, blingedPrice, selectedFinish, originalFinish, originalPinned, blingedPinned } = result;
   const isUpgrade = original.id !== blinged.id;
   const tcgUrl = getTcgPlayerUrl(blinged);
   const finish = finishLabel(selectedFinish);
@@ -71,6 +89,10 @@ export default function CardRow({ result, index }: CardRowProps) {
           >
             {card.name}
           </a>
+          <div className="mt-0.5 flex items-center text-xs text-gray-500 md:hidden">
+            <span className="truncate">From {original.set.toUpperCase()} #{original.collector_number}</span>
+            <PickButton label={`Change your printing of ${card.name}`} onClick={() => onPick("original")} />
+          </div>
         </td>
 
         {/* Original Printing */}
@@ -84,7 +106,12 @@ export default function CardRow({ result, index }: CardRowProps) {
             onMouseLeave={handleMouseLeave}
           >
             {setLabel(original)}
+            {finishLabel(originalFinish) && (
+              <span className="ml-1 text-xs text-gray-600">({finishLabel(originalFinish)})</span>
+            )}
           </a>
+          {originalPinned && <span className="ml-1.5 text-[10px] uppercase tracking-wide text-gray-600">yours</span>}
+          <PickButton label={`Change your printing of ${card.name}`} onClick={() => onPick("original")} />
         </td>
 
         {/* Blinged Printing */}
@@ -102,6 +129,8 @@ export default function CardRow({ result, index }: CardRowProps) {
               <span className="ml-1 text-xs text-gold/60">({finish})</span>
             )}
           </a>
+          {blingedPinned && <span className="ml-1.5 text-[10px] uppercase tracking-wide text-gold/60">your pick</span>}
+          <PickButton label={`Choose the blinged printing of ${card.name}`} onClick={() => onPick("blinged")} />
         </td>
 
         {/* Price */}
