@@ -94,13 +94,13 @@ export default function PrintingPicker({ card, selected, onSelect }: PrintingPic
           }}
           placeholder="Search set, code or year"
           aria-label="Search printings"
-          className="min-w-0 flex-1 basis-48 rounded-lg border border-gray-700 bg-navy-dark px-3 py-1.5 text-sm text-gray-100 placeholder-gray-600 focus:border-gold/50 focus:outline-none"
+          className="min-w-0 flex-1 basis-48 rounded-lg border border-gray-700 bg-navy-dark px-3 py-1.5 text-base text-gray-100 placeholder-gray-600 sm:text-sm focus:border-gold/50 focus:outline-none"
         />
         <select
           value={sort}
           onChange={(e) => setSort(e.target.value as Sort)}
           aria-label="Sort printings"
-          className="rounded-lg border border-gray-700 bg-navy-dark px-2 py-1.5 text-sm text-gray-200"
+          className="rounded-lg border border-gray-700 bg-navy-dark px-2 py-1.5 text-base text-gray-200 sm:text-sm"
         >
           <option value="price">Priciest first</option>
           <option value="newest">Newest first</option>
@@ -176,7 +176,7 @@ export default function PrintingPicker({ card, selected, onSelect }: PrintingPic
                                 type="button"
                                 onClick={() => onSelect(p, f)}
                                 aria-label={`${p.set_name} #${p.collector_number}, ${FINISH_LABELS[f]}, ${formatPrice(getPrice(p, f))}`}
-                                className={`flex items-center justify-between rounded-md px-2 py-1 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 ${
+                                className={`flex items-center justify-between rounded-md px-2 py-2 text-[11px] sm:py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 ${
                                   on ? "bg-gold font-semibold text-navy-dark" : "bg-gray-800/80 text-gray-300 hover:bg-gold/20 hover:text-gold-light"
                                 }`}
                               >

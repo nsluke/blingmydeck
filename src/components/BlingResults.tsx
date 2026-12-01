@@ -62,12 +62,12 @@ export default function BlingResults({ results, onChangeOriginal, onChangeBlinge
             <table className="w-full text-left">
               <thead>
                 <tr className="bg-navy-dark/80 text-xs text-gray-500 uppercase tracking-wider">
-                  <th className="px-3 py-2 w-12 text-center">#</th>
-                  <th className="px-3 py-2">Card</th>
+                  <th className="hidden w-12 px-3 py-2 text-center sm:table-cell">#</th>
+                  <th className="py-2 pl-3 pr-2 sm:px-3">Card</th>
                   <th className="px-3 py-2 hidden md:table-cell">Original</th>
-                  <th className="px-3 py-2">Blinged</th>
-                  <th className="px-3 py-2 text-right">Price</th>
-                  <th className="px-3 py-2 w-12 text-center">Buy</th>
+                  <th className="px-2 py-2 sm:px-3">Blinged</th>
+                  <th className="py-2 pl-2 pr-3 text-right sm:px-3">Price</th>
+                  <th className="hidden w-12 px-3 py-2 text-center sm:table-cell">Buy</th>
                 </tr>
               </thead>
               <tbody>

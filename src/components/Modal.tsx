@@ -43,7 +43,7 @@ export default function Modal({ title, subtitle, onClose, children, headerAction
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-t-2xl border border-gold/20 bg-[#121a30] shadow-2xl outline-none sm:rounded-2xl"
+        className="relative flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-2xl border border-gold/20 bg-[#121a30] shadow-2xl outline-none sm:rounded-2xl"
       >
         <div className="flex items-start justify-between gap-3 border-b border-gray-800 px-4 py-3 sm:px-6">
           <div className="min-w-0">

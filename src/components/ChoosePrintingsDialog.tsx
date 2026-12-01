@@ -174,7 +174,7 @@ export default function ChoosePrintingsDialog({ decklist, onOriginalChange, onDe
                     <button
                       type="button"
                       onClick={() => resetToDefault(c)}
-                      className="hidden text-xs text-gray-500 hover:text-gray-300 sm:block"
+                      className="flex-none py-2 text-xs text-gray-500 hover:text-gray-300"
                     >
                       Use default
                     </button>
@@ -182,7 +182,7 @@ export default function ChoosePrintingsDialog({ decklist, onOriginalChange, onDe
                   <button
                     type="button"
                     onClick={() => setEditing(c)}
-                    className="flex-none rounded-lg border border-gray-700 px-3 py-1.5 text-xs font-medium text-gray-300 hover:border-gold/40 hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
+                    className="flex-none rounded-lg border border-gray-700 px-3 py-2 text-xs font-medium sm:py-1.5 text-gray-300 hover:border-gold/40 hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
                     aria-label={`Choose printing for ${c.name}`}
                   >
                     {pinned ? "Change" : "Choose"}

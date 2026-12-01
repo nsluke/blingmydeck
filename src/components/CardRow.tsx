@@ -19,7 +19,7 @@ function PickButton({ label, onClick }: { label: string; onClick: () => void }) 
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="ml-1.5 inline-flex h-6 w-6 flex-none items-center justify-center rounded-md text-gray-500 align-middle transition-colors hover:bg-gold/15 hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
+      className="-my-1.5 ml-1 inline-flex h-9 w-9 flex-none items-center justify-center rounded-md text-gray-500 align-middle sm:my-0 sm:ml-1.5 sm:h-6 sm:w-6 transition-colors hover:bg-gold/15 hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
     >
       <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
         <path d="M13.5 3.5l3 3L7 16H4v-3l9.5-9.5z" strokeLinejoin="round" />
@@ -73,12 +73,13 @@ export default function CardRow({ result, index, onPick }: CardRowProps) {
         } hover:bg-gold/5 transition-colors`}
       >
         {/* Quantity */}
-        <td className="px-3 py-2 text-center text-gray-400 text-sm tabular-nums">
+        <td className="hidden px-3 py-2 text-center text-sm tabular-nums text-gray-400 sm:table-cell">
           {card.quantity}
         </td>
 
         {/* Card Name — clickable to Scryfall */}
-        <td className="px-3 py-2">
+        <td className="py-2 pl-3 pr-2 sm:px-3">
+          <span className="mr-1 text-sm tabular-nums text-gray-500 sm:hidden">{card.quantity}×</span>
           <a
             href={blinged.scryfall_uri}
             target="_blank"
@@ -115,7 +116,7 @@ export default function CardRow({ result, index, onPick }: CardRowProps) {
         </td>
 
         {/* Blinged Printing */}
-        <td className="px-3 py-2 text-sm">
+        <td className="px-2 py-2 text-sm sm:px-3">
           <a
             href={blinged.scryfall_uri}
             target="_blank"
@@ -124,7 +125,10 @@ export default function CardRow({ result, index, onPick }: CardRowProps) {
             onMouseEnter={(e) => handleMouseEnter(blinged, e)}
             onMouseLeave={handleMouseLeave}
           >
-            {setLabel(blinged)}
+            <span className="sm:hidden">
+              {blinged.set.toUpperCase()} #{blinged.collector_number}
+            </span>
+            <span className="hidden sm:inline">{setLabel(blinged)}</span>
             {finish && (
               <span className="ml-1 text-xs text-gold/60">({finish})</span>
             )}
@@ -134,16 +138,26 @@ export default function CardRow({ result, index, onPick }: CardRowProps) {
         </td>
 
         {/* Price */}
-        <td className="px-3 py-2 text-right text-sm tabular-nums">
-          <span className="text-gray-500">{formatPrice(originalPrice)}</span>
-          <span className="text-gray-600 mx-1">→</span>
-          <span className={isUpgrade ? "text-gold font-medium" : "text-gray-400"}>
+        <td className="py-2 pl-2 pr-3 text-right text-sm tabular-nums sm:px-3">
+          <span className="block text-xs text-gray-500 sm:inline sm:text-sm">{formatPrice(originalPrice)}</span>
+          <span className="mx-1 hidden text-gray-600 sm:inline">→</span>
+          <span className={`block sm:inline ${isUpgrade ? "font-medium text-gold" : "text-gray-400"}`}>
             {formatPrice(blingedPrice)}
           </span>
+          {tcgUrl && (
+            <a
+              href={tcgUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-0.5 inline-block py-1 text-xs text-blue-400 underline underline-offset-2 sm:hidden"
+            >
+              Buy
+            </a>
+          )}
         </td>
 
         {/* Buy Link */}
-        <td className="px-3 py-2 text-center">
+        <td className="hidden px-3 py-2 text-center sm:table-cell">
           {tcgUrl ? (
             <a
               href={tcgUrl}
